@@ -1,0 +1,20 @@
+[package]
+name = "snmpkit"
+description = "SNMP v1/v2c protocol library: BER codec, async client, trap listener and SMIv2 MIB parser"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+tokio.workspace = true
+thiserror.workspace = true
+serde = { workspace = true, optional = true }
+
+[features]
+default = ["serde"]
+serde = ["dep:serde"]
+
+[dev-dependencies]
+tokio = { workspace = true }

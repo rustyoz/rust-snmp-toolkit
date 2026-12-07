@@ -4,6 +4,8 @@
 //! Set `SNMP_BROWSER_RENDERER=glow` to force the OpenGL renderer; otherwise wgpu is tried
 //! first and OpenGL is used if wgpu can't start.
 
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod app;
 mod worker;
 

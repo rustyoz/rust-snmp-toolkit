@@ -10,6 +10,14 @@ An SNMP toolkit written in Rust:
 
 ![MIB browser showing ifTable](docs/browser-table.png)
 
+## Download
+
+Prebuilt binaries for Linux (x86_64), Windows (x86_64) and macOS (Apple Silicon and Intel) are on the
+[Releases](https://github.com/rustyoz/rust-snmp-toolkit/releases) page. Each archive contains
+`snmptool` and `snmp-browser`. The binaries are not code-signed: on macOS run
+`xattr -d com.apple.quarantine snmptool snmp-browser` after unpacking, and on Windows choose
+"More info → Run anyway" if SmartScreen warns.
+
 ## Building
 
 Requires Rust 1.85 or later.

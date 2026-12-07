@@ -102,4 +102,4 @@ async fn main() -> snmpkit::Result<()> {
 
 ## Licence
 
-Dual licensed under MIT or Apache-2.0, at your option.
+MIT. See [LICENSE](LICENSE).

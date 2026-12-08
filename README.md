@@ -28,8 +28,8 @@ cargo build --release
 ```
 
 On Linux the GUI needs the usual X11/Wayland desktop libraries at runtime (for example
-`libxkbcommon-x11-0` on Debian/Ubuntu). It tries the wgpu renderer first and falls back to
-OpenGL; set `SNMP_BROWSER_RENDERER=glow` to go straight to OpenGL.
+`libxkbcommon-x11-0` on Debian/Ubuntu). It draws with OpenGL by default; set
+`SNMP_BROWSER_RENDERER=wgpu` to use the wgpu renderer (Vulkan/DirectX 12/Metal) instead.
 
 ## Trying it without hardware
 

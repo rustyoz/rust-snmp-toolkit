@@ -1,8 +1,8 @@
 //! snmp-browser: a desktop SNMP MIB browser, query tool and trap viewer built with egui.
 //!
 //! Usage: `snmp-browser [MIB file or directory ...]`. Directories in `MIBDIRS` are also loaded.
-//! Set `SNMP_BROWSER_RENDERER=glow` to force the OpenGL renderer; otherwise wgpu is tried
-//! first and OpenGL is used if wgpu can't start.
+//! The OpenGL (glow) renderer is used by default because it is the most widely compatible;
+//! some GPU drivers flicker with wgpu. Set `SNMP_BROWSER_RENDERER=wgpu` to try wgpu instead.
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
@@ -23,15 +23,12 @@ fn run(renderer: eframe::Renderer, paths: Vec<String>) -> eframe::Result<()> {
 
 fn main() -> eframe::Result<()> {
     let paths: Vec<String> = std::env::args().skip(1).collect();
-    let force_glow = std::env::var("SNMP_BROWSER_RENDERER").is_ok_and(|v| v.eq_ignore_ascii_case("glow"));
-    if force_glow {
-        return run(eframe::Renderer::Glow, paths);
-    }
-    match run(eframe::Renderer::Wgpu, paths.clone()) {
-        Err(e @ eframe::Error::Wgpu(_)) => {
-            eprintln!("wgpu renderer unavailable ({e}); falling back to OpenGL");
-            run(eframe::Renderer::Glow, paths)
+    let want_wgpu = std::env::var("SNMP_BROWSER_RENDERER").is_ok_and(|v| v.eq_ignore_ascii_case("wgpu"));
+    if want_wgpu {
+        match run(eframe::Renderer::Wgpu, paths.clone()) {
+            Err(e @ eframe::Error::Wgpu(_)) => eprintln!("wgpu renderer unavailable ({e}); using OpenGL"),
+            r => return r,
         }
-        r => r,
     }
+    run(eframe::Renderer::Glow, paths)
 }

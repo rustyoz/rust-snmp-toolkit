@@ -3175,7 +3175,7 @@ dependencies = [
 
 [[package]]
 name = "snmp-browser"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "eframe",
@@ -3185,7 +3185,7 @@ dependencies = [
 
 [[package]]
 name = "snmpkit"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -3194,7 +3194,7 @@ dependencies = [
 
 [[package]]
 name = "snmptool"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "chrono",

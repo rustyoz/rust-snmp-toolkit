@@ -2,6 +2,7 @@
 //! waking the UI with `request_repaint`.
 
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
@@ -32,6 +33,8 @@ pub enum Event {
     TrapFailed(String),
     AgentStarted(SocketAddr),
     AgentFailed(String),
+    /// Result of the MIB file or folder dialog; `None` if it was cancelled.
+    MibsPicked(Option<Vec<PathBuf>>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1,12 +1,13 @@
 //! The egui application: MIB tree on the left, query and trap tabs in the middle.
 
 use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use eframe::egui::{self, Color32, RichText};
-use snmpkit::mib::{MibTree, NodeId, TableData};
+use snmpkit::mib::{clean_path_input, split_mib_dirs, MibTree, NodeId, TableData};
 use snmpkit::value::parse_typed;
 use snmpkit::{ClientConfig, Notification, NotificationKind, Oid, VarBind, Version};
 use tokio::task::JoinHandle;
@@ -72,6 +73,7 @@ pub struct BrowserApp {
     selected: Option<NodeId>,
     reveal_selected: bool,
     mib_path: String,
+    mib_dialog_open: bool,
     mib_messages: Vec<String>,
 
     // Query
@@ -125,6 +127,7 @@ impl BrowserApp {
             selected: None,
             reveal_selected: false,
             mib_path: String::new(),
+            mib_dialog_open: false,
             mib_messages: Vec::new(),
             tab: Tab::Query,
             oid_input: "system".into(),
@@ -147,10 +150,8 @@ impl BrowserApp {
             agent_task: None,
             agent_addr: None,
         };
-        let mut to_load: Vec<String> = std::env::var("MIBDIRS")
-            .map(|v| v.split([':', ';']).filter(|s| !s.is_empty() && !s.starts_with('+')).map(String::from).collect())
-            .unwrap_or_default();
-        to_load.extend(paths);
+        let mut to_load: Vec<PathBuf> = std::env::var("MIBDIRS").map(|v| split_mib_dirs(&v)).unwrap_or_default();
+        to_load.extend(paths.iter().map(|p| clean_path_input(p)));
         for p in to_load {
             app.load_mibs(&p);
         }
@@ -165,13 +166,12 @@ impl BrowserApp {
     // Actions
     // ------------------------------------------------------------------
 
-    fn load_mibs(&mut self, path: &str) {
-        let path = path.trim();
-        if path.is_empty() {
+    fn load_mibs(&mut self, p: &Path) {
+        if p.as_os_str().is_empty() {
             return;
         }
+        let path = p.display();
         let mut tree = (*self.mibs).clone();
-        let p = std::path::Path::new(path);
         let before = tree.len();
         let msg = if p.is_dir() {
             match tree.load_dir(p) {
@@ -201,6 +201,48 @@ impl BrowserApp {
         let sel_oid = self.selected.map(|id| self.mibs.node(id).oid.clone());
         self.mibs = Arc::new(tree);
         self.selected = sel_oid.and_then(|o| self.mibs.find_oid(&o));
+    }
+
+    /// Open the native file or folder dialog. The dialog runs off the UI thread (rfd's async
+    /// dialogs use their own thread with COM initialised on Windows) so the egui event loop
+    /// keeps running, and the result comes back as [`Event::MibsPicked`].
+    fn pick_mibs(&mut self, folder: bool, frame: &eframe::Frame) {
+        if self.mib_dialog_open {
+            return;
+        }
+        let mut dialog = rfd::AsyncFileDialog::new().set_title(if folder {
+            "Choose a folder of MIB files"
+        } else {
+            "Choose MIB files"
+        });
+        // Owning the dialog keeps it in front of the browser window on Windows.
+        dialog = dialog.set_parent(frame);
+        let current = clean_path_input(&self.mib_path);
+        if current.is_dir() {
+            dialog = dialog.set_directory(&current);
+        } else if let Some(parent) = current.parent().filter(|p| p.is_dir()) {
+            dialog = dialog.set_directory(parent);
+        }
+        // Create the dialog future here, on the UI (main) thread, as macOS requires; it is
+        // awaited on the runtime.
+        let tx = self.tx.clone();
+        let ctx = self.ctx.clone();
+        self.mib_dialog_open = true;
+        if folder {
+            let fut = dialog.pick_folder();
+            self.rt.spawn(async move {
+                let picked = fut.await.map(|h| vec![h.path().to_path_buf()]);
+                let _ = tx.send(Event::MibsPicked(picked));
+                ctx.request_repaint();
+            });
+        } else {
+            let fut = dialog.pick_files();
+            self.rt.spawn(async move {
+                let picked = fut.await.map(|v| v.iter().map(|h| h.path().to_path_buf()).collect());
+                let _ = tx.send(Event::MibsPicked(picked));
+                ctx.request_repaint();
+            });
+        }
     }
 
     fn set_status(&mut self, s: impl Into<String>, error: bool) {
@@ -357,6 +399,13 @@ impl BrowserApp {
                     self.community = "public".into();
                     self.write_community = "private".into();
                     self.set_status(format!("Demo agent running on {a} (communities public / private). Agent settings updated to use it."), false);
+                }
+                Event::MibsPicked(picked) => {
+                    self.mib_dialog_open = false;
+                    for p in picked.unwrap_or_default() {
+                        self.mib_path = p.display().to_string();
+                        self.load_mibs(&p);
+                    }
                 }
                 Event::AgentFailed(s) => {
                     self.agent_task = None;
@@ -898,23 +947,46 @@ fn table_grid(ui: &mut egui::Ui, t: &TableData) {
 }
 
 impl eframe::App for BrowserApp {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.handle_events();
+
+        // MIB files or folders dropped onto the window.
+        let dropped: Vec<PathBuf> = ui.ctx().input(|i| {
+            i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect()
+        });
+        for p in dropped {
+            self.mib_path = p.display().to_string();
+            self.load_mibs(&p);
+        }
 
         egui::Panel::top("menu").show(ui, |ui| {
             egui::MenuBar::new().ui(ui, |ui| {
                 ui.menu_button("MIBs", |ui| {
                     ui.label("Load a MIB file or a folder of MIBs:");
-                    ui.add(
+                    ui.horizontal(|ui| {
+                        let picking = !self.mib_dialog_open;
+                        if ui.add_enabled(picking, egui::Button::new("📂 Choose folder…")).clicked() {
+                            self.pick_mibs(true, frame);
+                            ui.close();
+                        }
+                        if ui.add_enabled(picking, egui::Button::new("📄 Choose files…")).clicked() {
+                            self.pick_mibs(false, frame);
+                            ui.close();
+                        }
+                    });
+                    ui.label("or type / paste a path:");
+                    let resp = ui.add(
                         egui::TextEdit::singleline(&mut self.mib_path)
-                            .hint_text("/usr/share/snmp/mibs")
+                            .hint_text(if cfg!(windows) { r"C:\usr\share\snmp\mibs" } else { "/usr/share/snmp/mibs" })
                             .desired_width(320.0),
                     );
-                    if ui.button("Load").clicked() {
-                        let p = self.mib_path.clone();
+                    let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    if ui.button("Load").clicked() || enter {
+                        let p = clean_path_input(&self.mib_path);
                         self.load_mibs(&p);
                         ui.close();
                     }
+                    ui.weak("You can also drop MIB files or folders onto the window.");
                     ui.separator();
                     ui.label(format!("{} modules loaded", self.mibs.module_names().len()));
                     if !self.mib_messages.is_empty() {

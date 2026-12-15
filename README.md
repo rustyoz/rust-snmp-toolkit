@@ -46,7 +46,9 @@ In the browser, use **Tools → Start demo agent**, which also points the agent 
 
 `SNMPv2-SMI`, `SNMPv2-TC`, `SNMPv2-MIB` and `IF-MIB` (condensed) are built in. Load more with
 `-M <dir>` / `-m <file>` on the CLI, by passing files or folders to `snmp-browser`, from the
-**MIBs** menu in the browser, or with the `MIBDIRS` environment variable (`:` or `;` separated).
+**MIBs** menu in the browser (native file and folder dialogs, a path box, or drag and drop onto the
+window), or with the `MIBDIRS` environment variable (`;` separated, and also `:` on Linux and macOS;
+on Windows `:` is left alone so drive letters such as `C:\mibs` work).
 The net-snmp MIB directory (`/usr/share/snmp/mibs`) works well. The parser handles SMIv1 and
 SMIv2 modules, textual conventions, display hints and enumerations.
 

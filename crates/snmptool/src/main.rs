@@ -15,7 +15,7 @@ use snmpkit::{Client, ClientConfig, Notification, Oid, TrapListener, Value, VarB
 #[derive(Parser)]
 #[command(name = "snmptool", version, about = "SNMP v1/v2c query tool, trap receiver and MIB browser")]
 struct Cli {
-    /// Directory of MIB files to load (repeatable). Also read from MIBDIRS (':' or ';' separated).
+    /// Directory of MIB files to load (repeatable). Also read from MIBDIRS (';' separated, or ':' on Unix).
     #[arg(short = 'M', long = "mib-dir", global = true)]
     mib_dirs: Vec<PathBuf>,
     /// Individual MIB file to load (repeatable).
@@ -241,7 +241,7 @@ fn load_mibs(cli: &Cli) -> Result<MibTree> {
     let mut mibs = MibTree::with_builtin();
     let mut dirs = cli.mib_dirs.clone();
     if let Ok(env) = std::env::var("MIBDIRS") {
-        dirs.extend(env.split([':', ';']).filter(|s| !s.is_empty() && !s.starts_with('+')).map(PathBuf::from));
+        dirs.extend(snmpkit::mib::split_mib_dirs(&env));
     }
     for d in &dirs {
         let (_, errors) = mibs.load_dir(d)?;
